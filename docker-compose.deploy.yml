@@ -37,6 +37,8 @@ services:
       DB_CHARSET: utf8mb4
     ports:
       - "${BACKEND_PORT:-8000}:8080"
+    volumes:
+      - ./backend/uploads:/app/uploads
     depends_on:
       db:
         condition: service_healthy
