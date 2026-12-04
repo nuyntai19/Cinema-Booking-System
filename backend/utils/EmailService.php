@@ -19,14 +19,15 @@ class EmailService {
     private $smtpEnabled;
     
     public function __construct() {
-        $this->smtpHost = Config::$smtp_host;
-        $this->smtpPort = Config::$smtp_port;
-        $this->smtpUsername = Config::$smtp_username;
-        $this->smtpPassword = Config::$smtp_password;
-        $this->smtpEncryption = Config::$smtp_encryption;
-        $this->fromEmail = Config::$smtp_from_email;
-        $this->fromName = Config::$smtp_from_name;
-        $this->smtpEnabled = Config::$smtp_enabled;
+        $this->smtpHost = trim((string)Config::$smtp_host);
+        $this->smtpPort = (int)Config::$smtp_port;
+        $this->smtpUsername = trim((string)Config::$smtp_username);
+        // Gmail App Password thường có khoảng trắng khi copy (vd: "xxxx xxxx xxxx xxxx") -> tự động loại bỏ
+        $this->smtpPassword = preg_replace('/\s+/', '', (string)Config::$smtp_password);
+        $this->smtpEncryption = strtolower(trim((string)Config::$smtp_encryption));
+        $this->fromEmail = trim((string)Config::$smtp_from_email);
+        $this->fromName = trim((string)Config::$smtp_from_name);
+        $this->smtpEnabled = (bool)Config::$smtp_enabled;
     }
     
     /**
@@ -169,16 +170,21 @@ class EmailService {
             error_log("STARTTLS response: " . trim($response));
             
             // Tắt verify SSL (chỉ dùng cho môi trường dev localhost)
-stream_context_set_option($socket, 'ssl', 'verify_peer', false);
-stream_context_set_option($socket, 'ssl', 'verify_peer_name', false);
-stream_context_set_option($socket, 'ssl', 'allow_self_signed', true);
+            stream_context_set_option($socket, 'ssl', 'verify_peer', false);
+            stream_context_set_option($socket, 'ssl', 'verify_peer_name', false);
+            stream_context_set_option($socket, 'ssl', 'allow_self_signed', true);
 
-if (!stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) {
-    fclose($socket);
-    throw new Exception("TLS encryption failed");
-}
-            
+            if (!stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) {
+                fclose($socket);
+                throw new Exception("TLS encryption failed");
+            }
+
             error_log("TLS enabled successfully");
+
+            // RFC 3207: Bắt buộc gửi lại EHLO sau khi nâng cấp kết nối lên TLS
+            fputs($socket, "EHLO " . $this->smtpHost . "\r\n");
+            $response = $this->getResponse($socket);
+            error_log("Post-TLS EHLO response: " . trim($response));
         }
         
         // Xác thực
@@ -207,15 +213,27 @@ if (!stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)
         fputs($socket, "MAIL FROM: <{$this->smtpUsername}>\r\n");
         $response = $this->getResponse($socket);
         error_log("MAIL FROM response: " . trim($response));
-        
+        if (strpos($response, '250') === false) {
+            fclose($socket);
+            throw new Exception("SMTP MAIL FROM failed: " . trim($response));
+        }
+
         fputs($socket, "RCPT TO: <{$to}>\r\n");
         $response = $this->getResponse($socket);
         error_log("RCPT TO response: " . trim($response));
-        
+        if (strpos($response, '250') === false && strpos($response, '251') === false) {
+            fclose($socket);
+            throw new Exception("SMTP RCPT TO failed: " . trim($response));
+        }
+
         fputs($socket, "DATA\r\n");
         $response = $this->getResponse($socket);
         error_log("DATA response: " . trim($response));
-        
+        if (strpos($response, '354') === false) {
+            fclose($socket);
+            throw new Exception("SMTP DATA failed: " . trim($response));
+        }
+
         // Email headers và body
         $headers = "From: {$this->fromName} <{$this->smtpUsername}>\r\n";
         $headers .= "Reply-To: {$this->smtpUsername}\r\n";
@@ -223,11 +241,15 @@ if (!stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)
         $headers .= "Content-Type: text/html; charset=UTF-8\r\n";
         $headers .= "Subject: =?UTF-8?B?" . base64_encode($subject) . "?=\r\n";
         $headers .= "To: {$to}\r\n";
-        
+
         $emailContent = $headers . "\r\n" . $htmlMessage . "\r\n.\r\n";
         fputs($socket, $emailContent);
         $response = $this->getResponse($socket);
         error_log("Email content response: " . trim($response));
+        if (strpos($response, '250') === false) {
+            fclose($socket);
+            throw new Exception("SMTP message rejected: " . trim($response));
+        }
         
         // Đóng kết nối
         fputs($socket, "QUIT\r\n");
