@@ -608,7 +608,7 @@ class ManagerController extends BaseController
     public function getStaff(): void
     {
         $cinemaId = $this->requireManagerCinema();
-        AuthMiddleware::requirePermission('users.view_all');
+        AuthMiddleware::requirePermission('cinema_staff.view');
         try {
             $search = trim($_GET['search'] ?? '');
             $status = trim($_GET['status'] ?? '');
@@ -621,8 +621,8 @@ class ManagerController extends BaseController
             $params = [':cinema_id' => $cinemaId];
 
             if ($search) {
-                $where[]           = "(up.full_name LIKE :search OR u.email LIKE :search OR up.phone LIKE :search)";
-                $params[':search'] = '%' . $search . '%';
+                $where[]           = "(up.full_name LIKE :name_search OR u.email LIKE :email_search OR up.phone LIKE :phone_search)";
+                $params[':name_search'] = $params[':email_search'] = $params[':phone_search'] = '%' . $search . '%';
             }
             if (in_array($status, ['Active','Banned'])) {
                 $where[]           = "u.status = :status";
@@ -681,10 +681,13 @@ class ManagerController extends BaseController
     public function createStaff(): void
     {
         $cinemaId = $this->requireManagerCinema();
-        AuthMiddleware::requirePermission('users.create');
+        AuthMiddleware::requirePermission('cinema_staff.create');
         try {
             $input = json_decode(file_get_contents('php://input'), true) ?: [];
 
+            if (isset($input['cinema_id']) && (int)$input['cinema_id'] !== $cinemaId) {
+                Response::forbidden('Chỉ được thêm nhân viên của rạp được phân công');
+            }
             foreach (['email','full_name','phone','dob'] as $f) {
                 if (empty($input[$f])) Response::error("Thiếu trường bắt buộc: $f", 400);
             }
@@ -739,7 +742,7 @@ class ManagerController extends BaseController
             $csStmt->execute([':cid' => $cinemaId, ':uid' => $userId]);
 
             $this->db->commit();
-            Response::success(['message' => 'Tạo tài khoản nhân viên thành công', 'user_id' => $userId], 201);
+            Response::success(['message' => 'Tạo tài khoản nhân viên thành công', 'user_id' => $userId], 'Tạo tài khoản nhân viên thành công', 201);
         } catch (\Exception $e) {
             if ($this->db->inTransaction()) $this->db->rollBack();
             Response::serverError('Lỗi tạo nhân viên: ' . $e->getMessage());
@@ -749,6 +752,7 @@ class ManagerController extends BaseController
     public function updateStaff(int $id): void
     {
         $cinemaId = $this->requireManagerCinema();
+        AuthMiddleware::requireAdmin();
         AuthMiddleware::requirePermission('users.update_all');
         try {
             // Verify staff belongs to this cinema
@@ -820,27 +824,35 @@ class ManagerController extends BaseController
     public function toggleStaffStatus(int $id): void
     {
         $cinemaId = $this->requireManagerCinema();
-        AuthMiddleware::requirePermission('users.update_all');
+        AuthMiddleware::requirePermission('cinema_staff.toggle_status');
         try {
+            $this->db->beginTransaction();
             // Verify staff belongs to this cinema via cinema_staff
             $check = $this->db->prepare("
                 SELECT u.id, u.status FROM users u
                 INNER JOIN cinema_staff cs ON cs.user_id = u.id
                 WHERE u.id = :id AND u.role_id = 3 AND cs.cinema_id = :cid
+                  AND NOT EXISTS (SELECT 1 FROM cinema_staff other WHERE other.user_id = u.id AND other.cinema_id <> cs.cinema_id)
+                FOR UPDATE
             ");
             $check->execute([':id' => $id, ':cid' => $cinemaId]);
             $user = $check->fetch(\PDO::FETCH_ASSOC);
-            if (!$user) Response::notFound('Nhân viên không tồn tại hoặc không thuộc rạp của bạn');
+            if (!$user) {
+                $this->db->rollBack();
+                Response::notFound('Nhân viên không thuộc riêng rạp của bạn');
+            }
 
             $newStatus = $user['status'] === 'Active' ? 'Banned' : 'Active';
             $this->db->prepare("UPDATE users SET status = :status WHERE id = :id")
                      ->execute([':status' => $newStatus, ':id' => $id]);
 
+            $this->db->commit();
             Response::success([
                 'message'    => $newStatus === 'Active' ? 'Kích hoạt tài khoản thành công' : 'Vô hiệu hóa tài khoản thành công',
                 'new_status' => $newStatus,
             ]);
         } catch (\Exception $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
             Response::serverError('Lỗi: ' . $e->getMessage());
         }
     }
@@ -848,7 +860,7 @@ class ManagerController extends BaseController
     public function importStaff(): void
     {
         $cinemaId = $this->requireManagerCinema();
-        AuthMiddleware::requirePermission('users.create');
+        AuthMiddleware::requirePermission('cinema_staff.import');
         try {
             $input = json_decode(file_get_contents('php://input'), true);
 
@@ -861,6 +873,10 @@ class ManagerController extends BaseController
 
             foreach ($input as $index => $item) {
                 try {
+                    if (isset($item['cinema_id']) && (int)$item['cinema_id'] !== $cinemaId) {
+                        $errors[] = 'Dòng ' . ($index + 1) . ': Nhân viên thuộc rạp khác';
+                        continue;
+                    }
                     $requiredFields = ['email', 'password', 'full_name', 'phone'];
                     $valid = true;
                     foreach ($requiredFields as $field) {

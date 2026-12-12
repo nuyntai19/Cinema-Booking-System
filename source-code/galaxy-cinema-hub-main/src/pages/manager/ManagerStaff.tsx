@@ -78,10 +78,12 @@ const getAvatarColor = (id: number) => avatarColors[id % avatarColors.length];
 
 const ManagerStaff: React.FC = () => {
   const { toast } = useToast();
-  const { hasPermission } = usePermissions();
-  const canView = hasPermission("users.view_all");
-  const canCreate = hasPermission("users.create");
-  const canUpdate = hasPermission("users.update_all");
+  const { hasPermission, isSuperAdmin } = usePermissions();
+  const canView = hasPermission("cinema_staff.view");
+  const canCreate = hasPermission("cinema_staff.create");
+  const canImport = hasPermission("cinema_staff.import");
+  const canToggle = hasPermission("cinema_staff.toggle_status");
+  const canUpdate = isSuperAdmin && hasPermission("users.update_all");
 
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [loading, setLoading] = useState(true);
@@ -349,7 +351,7 @@ const ManagerStaff: React.FC = () => {
             Truy Cập Bị Từ Chối
           </h2>
           <p className="text-slate-500 max-w-md text-sm">
-            Vai trò hiện tại của bạn không có quyền xem hoặc quản lý danh sách nhân sự của rạp (yêu cầu quyền: <code className="text-destructive font-mono font-bold">users.view_all</code>).
+            Vai trò hiện tại của bạn không có quyền xem hoặc quản lý danh sách nhân sự của rạp (yêu cầu quyền: <code className="text-destructive font-mono font-bold">cinema_staff.view</code>).
           </p>
         </div>
       </div>
@@ -368,8 +370,9 @@ const ManagerStaff: React.FC = () => {
             Quản lý tài khoản nhân viên của rạp
           </p>
         </div>
-        {canCreate && (
+        {(canCreate || canImport) && (
           <div className="flex items-center gap-3">
+            {canImport && <>
             <input
               type="file"
               accept=".xlsx, .xls, .csv"
@@ -383,12 +386,13 @@ const ManagerStaff: React.FC = () => {
             >
               <Upload className="w-4 h-4" /> Nhập Excel
             </label>
-            <button
+            </>}
+            {canCreate && <button
               onClick={handleOpenCreate}
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 text-white font-medium text-sm hover:opacity-90 transition-all shadow-lg shadow-orange-500/20 hover:scale-[1.02] cursor-pointer"
             >
               <UserPlus className="w-4 h-4" /> Thêm Nhân Viên
-            </button>
+            </button>}
           </div>
         )}
       </div>
@@ -527,15 +531,15 @@ const ManagerStaff: React.FC = () => {
                   </div>
 
                   {/* Actions */}
-                  {canUpdate && (
+                  {(canToggle || canUpdate) && (
                     <div className="flex items-center gap-2 shrink-0 transition-opacity">
-                      <button
+                      {canUpdate && <button
                         onClick={() => handleOpenEdit(member)}
                         className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all border border-slate-200/80 dark:border-slate-700 cursor-pointer"
                       >
                         <Edit3 className="w-3.5 h-3.5" /> Sửa
-                      </button>
-                      <button
+                      </button>}
+                      {canToggle && <button
                         onClick={() => setToggleConfirm(member)}
                         className={cn(
                           "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-all border cursor-pointer",
@@ -548,7 +552,7 @@ const ManagerStaff: React.FC = () => {
                           ? <><ShieldOff className="w-3.5 h-3.5" /> Vô hiệu hóa</>
                           : <><ShieldCheck className="w-3.5 h-3.5" /> Kích hoạt</>
                         }
-                      </button>
+                      </button>}
                     </div>
                   )}
                 </div>

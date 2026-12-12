@@ -1,3 +1,5 @@
+SET NAMES utf8mb4;
+
 -- ============================================
 -- MIGRATION: Permission-Based Access Control
 -- Thêm hệ thống quản lý quyền hạn chi tiết

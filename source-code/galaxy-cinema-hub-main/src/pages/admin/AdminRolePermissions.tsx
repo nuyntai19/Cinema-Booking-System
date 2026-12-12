@@ -112,6 +112,7 @@ const MODULE_META: Record<
   concessions: { label: "Bắp nước & Combo", color: "bg-violet-500", icon: Coffee },
   bookings: { label: "Đặt vé & Bán tại quầy (POS)", color: "bg-green-500", icon: Ticket },
   tickets: { label: "Soát vé & Vào phòng", color: "bg-orange-500", icon: QrCode },
+  cinema_staff: { label: "Nhân viên theo rạp", color: "bg-blue-500", icon: Users },
   users: { label: "Người dùng & Khách hàng", color: "bg-blue-500", icon: Users },
   reports: { label: "Báo cáo & Doanh thu", color: "bg-pink-500", icon: BarChart3 },
   promotions: { label: "Khuyến mãi & Voucher", color: "bg-rose-500", icon: Tag },

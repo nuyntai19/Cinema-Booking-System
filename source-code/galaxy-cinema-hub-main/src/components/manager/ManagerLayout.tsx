@@ -118,7 +118,7 @@ const ManagerLayout: React.FC = () => {
       path: "/manager/staff",
       icon: Users,
       exact: false,
-      perm: "users.view_all",
+      perm: "cinema_staff.view",
     },
     {
       label: "Bắp Nước",
