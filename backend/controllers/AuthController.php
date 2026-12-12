@@ -59,6 +59,23 @@ class AuthController {
         $this->saveVerificationCodes($codes);
     }
     
+    private function validateRegistrationDob($dob): void {
+        if (!is_string($dob) || !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $dob, $parts)
+            || !checkdate((int)$parts[2], (int)$parts[3], (int)$parts[1])) {
+            Response::error('Ngày sinh không hợp lệ', 400);
+        }
+
+        $today = new DateTimeImmutable('today', new DateTimeZone('Asia/Ho_Chi_Minh'));
+        $birthDate = new DateTimeImmutable($dob, $today->getTimezone());
+        $age = $birthDate->diff($today)->y;
+        if ($birthDate > $today || $age > 100) {
+            Response::error('Ngày sinh không hợp lệ', 400);
+        }
+        if ($age < 13) {
+            Response::error('Bạn phải đủ 13 tuổi để đăng ký tài khoản.', 400);
+        }
+    }
+
     /**
      * POST /api/auth/send-verification
      * Gửi mã xác minh email
@@ -88,6 +105,8 @@ class AuthController {
                 return Response::error('Họ tên không được để trống', 400);
             }
             
+            $this->validateRegistrationDob($data['dob']);
+
             // Kiểm tra email đã tồn tại chưa
             if ($this->userModel->findByEmail($email)) {
                 return Response::error('Email đã được sử dụng', 409);
@@ -106,9 +125,6 @@ class AuthController {
             if ($this->userProfileModel->findByPhone($data['phone'])) {
                 return Response::error('Số điện thoại đã được sử dụng', 409);
             }
-            
-            // Validate DOB
-            $dob = new DateTime($data['dob']);
             
             // Validate password
             if (strlen($data['password']) < 6) {
@@ -187,6 +203,7 @@ class AuthController {
             
             // Code hợp lệ - Tạo tài khoản
             $userData = $verification['data'];
+            $this->validateRegistrationDob($userData['dob'] ?? null);
             $phone = preg_replace('/\D+/', '', (string)($userData['phone'] ?? ''));
             
             // Hash password

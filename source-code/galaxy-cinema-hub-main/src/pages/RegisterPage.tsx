@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { differenceInYears, format, parseISO, subYears } from "date-fns";
 import { useNavigate, Link } from "react-router-dom";
 import {
   Film,
@@ -23,6 +24,12 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { API_ENDPOINTS } from "@/lib/api";
 
+const registrationDate = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Ho_Chi_Minh",
+});
+const minimumAge = 13;
+const ageMessage = `Bạn phải đủ ${minimumAge} tuổi để đăng ký tài khoản.`;
+
 const RegisterPage: React.FC = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -46,6 +53,10 @@ const RegisterPage: React.FC = () => {
   const [verificationCode, setVerificationCode] = useState("");
   const [countdown, setCountdown] = useState(60);
   const [canResend, setCanResend] = useState(false);
+
+  const today = parseISO(registrationDate.format(new Date()));
+  const maxDob = format(subYears(today, minimumAge), "yyyy-MM-dd");
+  const underage = formData.dob > maxDob;
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
@@ -92,16 +103,13 @@ const RegisterPage: React.FC = () => {
       return false;
     }
 
-    // Validate age only for impossible values
-    const birthDate = new Date(formData.dob);
-    const today = new Date();
-    const age = today.getFullYear() - birthDate.getFullYear();
-    const monthDiff = today.getMonth() - birthDate.getMonth();
-    const dayDiff = today.getDate() - birthDate.getDate();
-    const calculatedAge =
-      monthDiff < 0 || (monthDiff === 0 && dayDiff < 0) ? age - 1 : age;
+    if (underage) {
+      toast({ title: "Lỗi", description: ageMessage, variant: "destructive" });
+      return false;
+    }
 
-    if (calculatedAge > 100) {
+    const age = differenceInYears(today, parseISO(formData.dob));
+    if (!Number.isFinite(age) || age > 100) {
       toast({
         title: "Lỗi",
         description: "Ngày sinh không hợp lệ",
@@ -443,13 +451,21 @@ const RegisterPage: React.FC = () => {
                   type="date"
                   value={formData.dob}
                   onChange={handleChange}
-                  max={new Date().toISOString().split("T")[0]}
+                  max={maxDob}
+                  aria-invalid={underage}
+                  aria-describedby="dob-help"
                   className="h-12 pl-10"
                   required
                 />
               </div>
-              <p className="text-xs text-muted-foreground">
-                Ngày sinh dùng để kiểm tra độ tuổi khi đặt vé phim
+              <p
+                id="dob-help"
+                aria-live="polite"
+                className={underage ? "text-sm text-red-400" : "text-xs text-muted-foreground"}
+              >
+                {underage
+                  ? ageMessage
+                  : `Độ tuổi tối thiểu để đăng ký là ${minimumAge} tuổi. Ngày sinh cũng dùng để kiểm tra độ tuổi khi đặt vé phim.`}
               </p>
             </div>
 
@@ -546,7 +562,7 @@ const RegisterPage: React.FC = () => {
 
             <Button
               type="submit"
-              disabled={isLoading}
+              disabled={isLoading || underage}
               className="w-full h-12 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
             >
               {isLoading ? "Đang gửi mã..." : "Tiếp Theo"}
