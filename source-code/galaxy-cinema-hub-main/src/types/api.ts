@@ -50,6 +50,7 @@ export interface CheckTicketResponse {
     booking_code?: string;
     ticket_count: number;
     seats: string[];
+    seat_types?: string[];
   };
   user?: TicketScanUser;
   gate?: TicketGateValidation;

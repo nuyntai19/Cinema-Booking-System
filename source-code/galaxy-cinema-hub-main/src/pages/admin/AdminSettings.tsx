@@ -346,7 +346,7 @@ const AdminSettings: React.FC = () => {
                 <h5 className="font-medium text-orange-900">Hạng Đồng</h5>
                 <div className="grid md:grid-cols-2 gap-3">
                   <div className="grid gap-1">
-                    <Label className="text-xs">Chi tiêu tối thiểu (VNĐ)</Label>
+                    <Label className="text-xs">Điểm tối thiểu để đạt hạng</Label>
                     <Input
                       type="number"
                       value={config.membershipTiers.bronze.minSpent}
@@ -383,7 +383,7 @@ const AdminSettings: React.FC = () => {
                 <h5 className="font-medium text-gray-900">Hạng Bạc</h5>
                 <div className="grid md:grid-cols-2 gap-3">
                   <div className="grid gap-1">
-                    <Label className="text-xs">Chi tiêu tối thiểu (VNĐ)</Label>
+                    <Label className="text-xs">Điểm tối thiểu để đạt hạng</Label>
                     <Input
                       type="number"
                       value={config.membershipTiers.silver.minSpent}
@@ -420,7 +420,7 @@ const AdminSettings: React.FC = () => {
                 <h5 className="font-medium text-yellow-900">Hạng Vàng</h5>
                 <div className="grid md:grid-cols-2 gap-3">
                   <div className="grid gap-1">
-                    <Label className="text-xs">Chi tiêu tối thiểu (VNĐ)</Label>
+                    <Label className="text-xs">Điểm tối thiểu để đạt hạng</Label>
                     <Input
                       type="number"
                       value={config.membershipTiers.gold.minSpent}
@@ -457,7 +457,7 @@ const AdminSettings: React.FC = () => {
                 <h5 className="font-medium text-purple-900">Hạng Kim Cương</h5>
                 <div className="grid md:grid-cols-2 gap-3">
                   <div className="grid gap-1">
-                    <Label className="text-xs">Chi tiêu tối thiểu (VNĐ)</Label>
+                    <Label className="text-xs">Điểm tối thiểu để đạt hạng</Label>
                     <Input
                       type="number"
                       value={config.membershipTiers.platinum.minSpent}

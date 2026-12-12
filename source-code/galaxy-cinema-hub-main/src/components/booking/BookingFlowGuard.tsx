@@ -3,6 +3,9 @@ import { useLocation } from "react-router-dom";
 import { useAuth, useBooking } from "@/contexts/AppContext";
 import { BookingService } from "@/services/booking.service";
 
+import { queueSeatChange, releaseSeats } from "@/services/seat-hold";
+import { toast } from "@/hooks/use-toast";
+
 const isBookingPath = (path: string) => path.startsWith("/booking");
 // Do NOT cancel pending booking when leaving from the success or failed page
 // (backend has already handled the booking status at that point)
@@ -14,7 +17,6 @@ const BookingFlowGuard: React.FC = () => {
   const { user } = useAuth();
   const { selectedShowtime, clearBooking } = useBooking();
   const previousPathRef = useRef(location.pathname);
-  const isCancellingRef = useRef(false);
 
   useEffect(() => {
     const previousPath = previousPathRef.current;
@@ -26,39 +28,28 @@ const BookingFlowGuard: React.FC = () => {
       !isBookingPath(currentPath) &&
       !isBookingTerminalPath(previousPath);
 
-    if (!hasLeftBookingFlow || isCancellingRef.current) {
+    if (!hasLeftBookingFlow) {
       return;
     }
 
     const userId = user?.id;
     const showtimeId = selectedShowtime?.id;
 
-    if (!userId || !showtimeId) {
-      clearBooking();
-      return;
-    }
+    clearBooking();
+    if (!userId || !showtimeId) return;
 
-    isCancellingRef.current = true;
-
-    const releasePendingBooking = async () => {
+    void queueSeatChange(async () => {
       try {
-        const existing = await BookingService.getBookingByUserAndShowtime(
-          userId,
-          showtimeId,
-        );
-
+        await releaseSeats(String(showtimeId));
+      } finally {
+        const existing = await BookingService.getBookingByUserAndShowtime(userId, showtimeId);
         if (existing.success && existing.data?.status === "Pending") {
           await BookingService.cancel(String(existing.data.id));
         }
-      } catch (error) {
-        console.error("Failed to release pending booking on flow exit:", error);
-      } finally {
-        clearBooking();
-        isCancellingRef.current = false;
       }
-    };
-
-    void releasePendingBooking();
+    }).catch(() => {
+      toast({ title: "Chưa xác nhận trả ghế", description: "Vui lòng kiểm tra lại sơ đồ ghế.", variant: "destructive" });
+    });
   }, [location.pathname, user?.id, selectedShowtime?.id, clearBooking]);
 
   return null;

@@ -22,6 +22,7 @@ import CinemaSeatIcon from "@/components/booking/CinemaSeatIcon";
 import { Badge } from "@/components/ui/badge";
 import { API_ENDPOINTS, apiCall, getImageUrl } from "@/lib/api";
 import { BookingService } from "@/services/booking.service";
+import { queueSeatChange, releaseSeats } from "@/services/seat-hold";
 import { useTheme } from "@/hooks/use-theme";
 
 interface SeatFromAPI {
@@ -490,6 +491,12 @@ const SeatSelectionPage: React.FC = () => {
     };
   }, [selectedShowtime, searchParams, user, addSeat, removeSeat]);
 
+  const activePage = useRef(false);
+  useEffect(() => {
+    activePage.current = true;
+    return () => { activePage.current = false; };
+  }, []);
+
   const handleSeatClick = async (seat: Seat | Seat[]) => {
     const seats = Array.isArray(seat) ? seat : [seat];
     const showtimeId = selectedShowtime?.id || searchParams.get("showtime");
@@ -501,21 +508,14 @@ const SeatSelectionPage: React.FC = () => {
 
     // If selected → allow deselect and release hold
     if (anySelected) {
-      seats.forEach((s) => removeSeat(s.id));
-      // Release seats on server
-      if (showtimeId) {
-        try {
-          await apiCall(
-            API_ENDPOINTS.SHOWTIME_RELEASE_SEATS(parseInt(showtimeId)),
-            {
-              method: "POST",
-              body: JSON.stringify({
-                seat_ids: seats.map((s) => parseInt(s.id)),
-              }),
-            },
-          );
-        } catch {
-          // Ignore release errors
+      if (!showtimeId) return;
+      try {
+        await queueSeatChange(() => releaseSeats(String(showtimeId), seats.map(s => Number(s.id))));
+        if (activePage.current) seats.forEach(s => removeSeat(s.id));
+      } catch {
+        if (activePage.current) {
+          toast({ title: "Chưa trả được ghế", description: "Vui lòng thử lại.", variant: "destructive" });
+          void refreshSeatMap();
         }
       }
       return;
@@ -531,12 +531,12 @@ const SeatSelectionPage: React.FC = () => {
     // Hold seats on server first
     if (showtimeId) {
       try {
-        await apiCall(API_ENDPOINTS.SHOWTIME_HOLD_SEATS(parseInt(showtimeId)), {
+        await queueSeatChange(() => apiCall(API_ENDPOINTS.SHOWTIME_HOLD_SEATS(parseInt(showtimeId)), {
           method: "POST",
           body: JSON.stringify({
             seat_ids: seats.map((s) => parseInt(s.id)),
           }),
-        });
+        }));
       } catch {
         toast({
           title: "Ghế đã bị người khác chọn",
@@ -549,6 +549,7 @@ const SeatSelectionPage: React.FC = () => {
       }
     }
 
+    if (!activePage.current) return;
     // Add available seat
     seats.forEach((s) => addSeat({ ...s, status: "selected" }));
     // Start the hold timer when first seat is selected
@@ -1063,7 +1064,11 @@ const SeatSelectionPage: React.FC = () => {
                   {selectedSeats.map((s) => (
                     <button
                       key={s.id}
-                      onClick={() => removeSeat(s.id)}
+                      onClick={() => {
+                        const group = groupSeats(seatMap.find(row => row.some(item => item.id === s.id)) || [])
+                          .find(item => Array.isArray(item) ? item.some(member => member.id === s.id) : item.id === s.id);
+                        void handleSeatClick(group || s);
+                      }}
                       title="Nhấn để hủy ghế này"
                       className="group flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-50 dark:bg-sky-500/15 border border-sky-200 dark:border-sky-500/30 text-sky-700 dark:text-sky-200 text-xs font-mono font-bold hover:bg-red-50 dark:hover:bg-red-500/20 hover:border-red-300 dark:hover:border-red-500/40 hover:text-red-600 dark:hover:text-red-300 transition-all cursor-pointer shadow-sm"
                     >

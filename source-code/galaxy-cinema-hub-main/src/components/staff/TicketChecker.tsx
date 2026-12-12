@@ -198,7 +198,8 @@ const TicketChecker: React.FC<TicketCheckerProps> = ({
     return getTicketValue(ticket, "roomName", "room_name") || "Đang cập nhật";
   };
 
-  const getSeatTypeLabel = (ticket: TicketDetail) => {
+  const getSeatTypeLabel = (ticket: TicketDetail, booking?: CheckTicketResponse["booking"]) => {
+    if (booking?.seat_types?.length) return booking.seat_types.join(", ");
     return getTicketValue(ticket, "seatTypeName", "seat_type_name") || "Đang cập nhật";
   };
 
@@ -388,13 +389,6 @@ const TicketChecker: React.FC<TicketCheckerProps> = ({
                       <span className="font-semibold">Số vé:</span>{" "}
                       {result.booking.ticket_count}
                     </p>
-                    {Array.isArray(result.booking.seats) &&
-                      result.booking.seats.length > 0 && (
-                        <p>
-                          <span className="font-semibold">Ghế:</span>{" "}
-                          {result.booking.seats.join(", ")}
-                        </p>
-                      )}
                   </div>
                 )}
 
@@ -435,7 +429,7 @@ const TicketChecker: React.FC<TicketCheckerProps> = ({
                       <p className="text-xs text-green-600 dark:text-green-400">
                         Loại ghế
                       </p>
-                      <p className="font-semibold">{getSeatTypeLabel(result.ticket)}</p>
+                      <p className="font-semibold">{getSeatTypeLabel(result.ticket, result.booking)}</p>
                     </div>
                   </div>
                 </div>

@@ -11,6 +11,18 @@ class TicketController
 {
     private $ticketModel;
 
+    private function getBookingSummary(array $bundle): array
+    {
+        return [
+            'booking_code' => $bundle[0]['booking_code'] ?? null,
+            'ticket_count' => count($bundle),
+            'seats' => array_values(array_map(function ($ticket) {
+                return trim(($ticket['row_number'] ?? '') . ($ticket['seat_number'] ?? ''));
+            }, $bundle)),
+            'seat_types' => array_values(array_unique(array_filter(array_column($bundle, 'seat_type_name')))),
+        ];
+    }
+
     public function __construct()
     {
         $this->ticketModel = new Ticket();
@@ -229,19 +241,11 @@ class TicketController
                 ], $this->extractUserInfo($primaryTicket)));
             }
 
-            $seatCodes = array_values(array_map(function ($item) {
-                return trim(($item['row_number'] ?? '') . ($item['seat_number'] ?? ''));
-            }, $bundle));
-
             $gateValidation = $this->getGateValidationData($primaryTicket);
 
             Response::success([
                 'ticket' => $primaryTicket,
-                'booking' => [
-                    'booking_code' => $primaryTicket['booking_code'] ?? null,
-                    'ticket_count' => count($bundle),
-                    'seats' => $seatCodes,
-                ],
+                'booking' => $this->getBookingSummary($bundle),
                 'user' => $this->extractUserInfo($primaryTicket),
                 'gate' => $gateValidation,
                 'message' => $gateValidation['message']
@@ -334,10 +338,7 @@ class TicketController
 
             Response::success([
                 'ticket' => $primaryTicket,
-                'booking' => [
-                    'booking_code' => $primaryTicket['booking_code'] ?? null,
-                    'ticket_count' => count($bundle),
-                ],
+                'booking' => $this->getBookingSummary($bundle),
                 'user' => $this->extractUserInfo($primaryTicket),
                 'gate' => [
                     'approved' => true,
